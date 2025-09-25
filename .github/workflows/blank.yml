@@ -1,0 +1,922 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Diario Miccional</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Chart.js library for graphs -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- QR Code generation library -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrious/4.0.2/qrious.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        .modal-backdrop {
+            background-color: rgba(0, 0, 0, 0.5);
+        }
+        .modal {
+            transition: opacity 0.3s ease, transform 0.3s ease;
+        }
+        .scale-in {
+            transform: scale(1);
+            opacity: 1;
+        }
+        .scale-out {
+            transform: scale(0.95);
+            opacity: 0;
+        }
+        /* Estilos para pestañas activas e inactivas */
+        .tab-btn.active {
+            border-bottom-color: white;
+            color: white;
+            font-weight: 600;
+        }
+        .tab-btn {
+            border-bottom: 2px solid transparent;
+        }
+        #viewer-mode-banner { display: none; }
+        #user-name-input::placeholder {
+            color: #a5b4fc; /* indigo-200 */
+        }
+        .prose {
+             max-width: none;
+        }
+
+        @media print {
+            body * {
+                visibility: hidden;
+            }
+            #print-area, #print-area * {
+                visibility: visible;
+            }
+            #print-area {
+                position: absolute;
+                left: 0;
+                top: 0;
+                width: 100%;
+            }
+            body {
+                background-color: white;
+            }
+            .print-header {
+                font-size: 20px;
+                font-weight: bold;
+                color: black;
+                border-bottom: 2px solid #ccc;
+                padding-bottom: 10px;
+                margin-bottom: 20px;
+            }
+             .shadow {
+                box-shadow: none !important;
+             }
+             .rounded-lg {
+                border: 1px solid #ddd;
+             }
+        }
+    </style>
+</head>
+<body class="bg-gray-100 text-gray-800">
+    <div id="viewer-mode-banner" class="bg-yellow-400 text-yellow-900 text-center p-2 font-semibold">
+        Modo de visualización. Los datos son de solo lectura.
+    </div>
+    <div id="app" class="max-w-lg mx-auto bg-white min-h-screen shadow-lg">
+        <!-- Header -->
+        <header class="bg-indigo-600 text-white p-4 shadow-md sticky top-0 z-20">
+            <h1 id="main-title" class="text-2xl font-bold text-center">Diario Miccional</h1>
+            <div class="text-center mt-2">
+                <input type="text" id="user-name-input" placeholder="Escribe tu nombre aquí..." class="text-center w-2/3 bg-indigo-500 border-0 border-b-2 border-indigo-400 focus:ring-0 focus:border-white placeholder-indigo-300 transition disabled-control" disabled>
+            </div>
+            <div id="date-controls" class="flex justify-between items-center mt-4">
+                <button id="prev-day" class="p-2 rounded-full hover:bg-indigo-700 disabled-control" disabled>&lt;</button>
+                <input type="date" id="current-date" class="bg-indigo-500 border border-indigo-400 rounded-md p-1 text-center text-sm w-36 disabled-control" disabled>
+                <button id="next-day" class="p-2 rounded-full hover:bg-indigo-700 disabled-control" disabled>&gt;</button>
+                 <button id="share-button" class="p-2 rounded-full hover:bg-indigo-700 ml-2 disabled-control" title="Compartir diario del día" disabled>
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8.684 13.342C8.886 12.938 9 12.482 9 12s-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6.002l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.368a3 3 0 105.367 2.684 3 3 0 00-5.367-2.684z" />
+                    </svg>
+                </button>
+            </div>
+             <!-- Tabs -->
+            <nav class="mt-4 flex justify-around border-b border-indigo-500">
+                <button class="tab-btn active w-full py-2 text-sm" data-tab="diario-view">Diario</button>
+                <button class="tab-btn w-full py-2 text-sm text-indigo-200" data-tab="analisis-view">Análisis</button>
+                <button class="tab-btn w-full py-2 text-sm text-indigo-200" data-tab="instrucciones-view">Instrucciones</button>
+            </nav>
+        </header>
+
+        <!-- Vistas de Contenido -->
+        <div id="views-container" class="relative">
+            <!-- Vista Diario -->
+            <div id="diario-view" class="view active">
+                 <div id="settings-controls" class="p-4 bg-gray-50 border-b">
+                    <div class="grid grid-cols-2 gap-4 text-sm">
+                        <div>
+                            <label for="wake-time" class="block font-medium text-gray-700">Hora de levantarse</label>
+                            <input type="time" id="wake-time" class="mt-1 w-full rounded-md border-gray-300 shadow-sm text-sm disabled-control" disabled>
+                        </div>
+                        <div>
+                            <label for="sleep-time" class="block font-medium text-gray-700">Hora de acostarse</label>
+                            <input type="time" id="sleep-time" class="mt-1 w-full rounded-md border-gray-300 shadow-sm text-sm disabled-control" disabled>
+                        </div>
+                    </div>
+                </div>
+                <main id="log-list" class="p-4 space-y-3 pb-28">
+                    <div id="loading" class="text-center py-10">
+                        <p class="text-gray-500">Conectando a la base de datos...</p>
+                    </div>
+                     <div id="empty-state" class="hidden text-center py-10 px-4">
+                        <svg class="mx-auto h-12 w-12 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+                            <path vector-effect="non-scaling-stroke" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 13h6m-3-3v6m-9 1V7a2 2 0 012-2h12a2 2 0 012 2v10a2 2 0 01-2 2H4a2 2 0 01-2-2z" />
+                        </svg>
+                        <h3 class="mt-2 text-sm font-medium text-gray-900">Sin registros</h3>
+                        <p class="mt-1 text-sm text-gray-500">Empieza añadiendo una bebida, micción o fuga.</p>
+                    </div>
+                </main>
+            </div>
+
+            <!-- Vista Análisis -->
+            <div id="analisis-view" class="view hidden p-4 pb-28 space-y-4">
+                <div id="export-buttons" class="flex justify-end gap-2">
+                    <button id="print-button" class="bg-gray-600 hover:bg-gray-700 text-white font-bold py-2 px-4 rounded-lg text-sm flex items-center gap-2 disabled-control" disabled>
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M5 4v3H4a2 2 0 00-2 2v6a2 2 0 002 2h12a2 2 0 002-2V9a2 2 0 00-2-2h-1V4a2 2 0 00-2-2H7a2 2 0 00-2 2zm8 0H7v3h6V4zm0 8H7v4h6v-4z" clip-rule="evenodd" /></svg>
+                        Imprimir / Guardar PDF
+                    </button>
+                </div>
+                 <div id="analysis-alerts">
+                    <!-- Las alertas de análisis (ej. poliuria) se insertarán aquí -->
+                 </div>
+                 <div class="bg-white p-4 rounded-lg shadow">
+                    <h3 class="font-bold text-indigo-700 border-b pb-2 mb-2">Gráfica Diaria</h3>
+                    <canvas id="analysisChart"></canvas>
+                </div>
+                <div id="analisis-content" class="space-y-4">
+                    <!-- Los resultados se insertarán aquí -->
+                </div>
+                 <div class="text-center text-gray-500 text-sm py-10" id="analisis-empty">
+                    <p>No hay datos suficientes para generar un análisis. Asegúrate de registrar micciones y bebidas en la pestaña "Diario".</p>
+                </div>
+                 <div class="bg-white p-4 rounded-lg shadow">
+                    <h3 class="font-bold text-indigo-700 border-b pb-2 mb-2">Parámetros de Normalidad</h3>
+                    <ul class="text-sm text-gray-600 list-disc list-inside space-y-1">
+                        <li><strong>Diuresis (orina) en 24h:</strong> Típicamente entre 800 y 2,000 mililitros.</li>
+                        <li><strong>Frecuencia diurna:</strong> Entre 4 y 7 micciones durante el día.</li>
+                        <li><strong>Frecuencia nocturna (Nicturia):</strong> 0 a 1 micción durante la noche (aumenta con la edad).</li>
+                        <li><strong>Poliuria:</strong> Se considera un volumen de orina superior a 2.8 litros en 24 horas.</li>
+                    </ul>
+                    <p class="text-xs text-gray-500 mt-2">Nota: Estos valores son aproximados y pueden variar según la ingesta de líquidos, edad y condiciones médicas.</p>
+                </div>
+            </div>
+
+            <!-- Vista Instrucciones -->
+            <div id="instrucciones-view" class="view hidden p-6 pb-28 prose">
+                 <h2 class="text-xl font-bold mb-4 text-indigo-700">Guía Completa para tu Diario Miccional</h2>
+
+                <div class="bg-indigo-50 border-l-4 border-indigo-400 p-4 rounded">
+                    <h3 class="font-bold text-indigo-800">¿Por Qué es Tan Importante Este Diario?</h3>
+                    <p class="text-sm mt-2 text-gray-700">Piensa en este diario como una "fotografía" de tu salud urinaria. Los datos precisos que anotes aquí son la herramienta más valiosa para que tu médico pueda entender exactamente lo que te ocurre, diagnosticar correctamente y ofrecerte el mejor tratamiento posible. ¡Tu colaboración es fundamental!</p>
+                </div>
+
+                <h3 class="font-semibold mt-6 text-indigo-600">El Período de Registro: 24 Horas</h3>
+                <p>Cada día del diario cubre un ciclo completo de 24 horas. Debes empezar a anotar desde la primera orina de la mañana (justo al levantarte) y continuar hasta la primera orina de la mañana del día siguiente, incluyéndola.</p>
+
+                <h3 class="font-semibold mt-6 text-indigo-600">Detalles de Cada Registro</h3>
+                <p>Usa los botones <span class="bg-blue-100 text-blue-800 px-2 py-1 rounded-md font-mono text-xs">+ Bebida</span>, <span class="bg-green-100 text-green-800 px-2 py-1 rounded-md font-mono text-xs">+ Micción</span> y <span class="bg-orange-100 text-orange-800 px-2 py-1 rounded-md font-mono text-xs">+ Fuga</span> para cada evento.</p>
+
+                <div class="mt-4 bg-blue-50 border-l-4 border-blue-400 p-4 rounded">
+                    <h4 class="font-bold text-blue-800">💧 Al registrar una Bebida</h4>
+                    <ul class="list-disc list-inside mt-2 space-y-1 text-sm text-gray-700">
+                        <li><strong>Tipo de Bebida:</strong> Sé específico. No es lo mismo "café" que "café descafeinado", o "agua" que "refresco de cola".</li>
+                        <li><strong>Cantidad (ml):</strong> Mide el volumen lo mejor que puedas. Usa la referencia del envase (ej. una lata de 330 ml) o un vaso medidor de cocina.</li>
+                    </ul>
+                </div>
+
+                <div class="mt-4 bg-green-50 border-l-4 border-green-400 p-4 rounded">
+                    <h4 class="font-bold text-green-800">🚽 Al registrar una Micción</h4>
+                    <ul class="list-disc list-inside mt-2 space-y-1 text-sm text-gray-700">
+                        <li><strong>Volumen (ml):</strong> Este es el dato más importante. Para medirlo, orina en un recipiente limpio (una jarra medidora de cocina funciona bien) y anota la cantidad antes de tirarlo al inodoro.</li>
+                        <li><strong>Nivel de Urgencia:</strong> Usa la escala para describir cómo de fuerte era el deseo de orinar.</li>
+                    </ul>
+                    <div class="mt-3 text-sm bg-gray-100 p-3 rounded-md">
+                        <p class="font-semibold">Escala de Urgencia:</p>
+                        <ul class="mt-1 list-none space-y-1">
+                            <li><strong class="text-gray-800">0 - No:</strong> Fuiste al baño por comodidad o "por si acaso", sin tener ganas.</li>
+                            <li><strong class="text-gray-800">1 - Leve:</strong> Sensación normal de ganas, podías haber esperado sin problema.</li>
+                            <li><strong class="text-gray-800">2 - Moderada:</strong> Necesidad clara de ir, no podías posponerlo mucho tiempo.</li>
+                            <li><strong class="text-gray-800">3 - Severa:</strong> Deseo muy fuerte y repentino. Tuviste que correr al baño.</li>
+                            <li><strong class="text-red-600">4 - Incontinencia:</strong> Se te escapó la orina antes de poder llegar al baño.</li>
+                        </ul>
+                    </div>
+                </div>
+
+                <div class="mt-4 bg-orange-50 border-l-4 border-orange-400 p-4 rounded">
+                    <h4 class="font-bold text-orange-800">⚠️ Al registrar una Fuga</h4>
+                    <ul class="list-disc list-inside mt-2 space-y-1 text-sm text-gray-700">
+                        <li><strong>Tipo de Escape:</strong> "Por Urgencia" si se asocia a un deseo súbito de orinar. "Por Esfuerzo" si ocurrió al toser, reír, estornudar, levantar peso, etc.</li>
+                        <li><strong>Actividad (Opcional):</strong> Describe brevemente qué hacías (ej. "subiendo escaleras", "tosiendo fuerte").</li>
+                        <li><strong>Muda:</strong> Marca la casilla si la fuga mojó tu ropa interior o necesitaste cambiar un protector. Anota la fuga aunque sea muy pequeña.</li>
+                    </ul>
+                </div>
+
+                <h3 class="font-semibold mt-6 text-indigo-600">Consejos para un Registro Exitoso</h3>
+                <ul class="list-disc list-inside space-y-2 text-sm">
+                    <li><strong>Sé Constante:</strong> Anota cada evento en el momento en que ocurre. Es muy fácil olvidar detalles si lo dejas para más tarde.</li>
+                    <li><strong>No Cambies tus Hábitos:</strong> Durante los días de registro, bebe y come como lo harías normalmente. La idea es reflejar tu día a día real.</li>
+                    <li><strong>Completa 3 Días:</strong> Un solo día puede no ser representativo. Rellenar el diario durante 3 días seguidos (por ejemplo, viernes, sábado y domingo) da una visión mucho más completa.</li>
+                </ul>
+
+                 <h3 class="font-semibold mt-6 text-indigo-600">Obtén la App en tu Móvil</h3>
+                <p>Para tener siempre a mano el diario, escanea este código QR con la cámara de tu teléfono. Esto abrirá la aplicación en tu navegador móvil, donde puedes guardarla como un acceso directo en tu pantalla de inicio.</p>
+                <div class="text-center mt-4">
+                    <button id="show-app-qr" class="bg-indigo-600 text-white font-bold py-2 px-4 rounded-lg hover:bg-indigo-700 disabled-control" disabled>Mostrar Código QR de la App</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Action Buttons Footer -->
+        <footer id="footer-controls" class="fixed bottom-0 max-w-lg mx-auto w-full bg-white border-t border-gray-200 p-3 grid grid-cols-3 gap-2 z-10">
+            <button data-type="bebida" class="log-button bg-blue-500 hover:bg-blue-600 text-white font-bold py-3 px-4 rounded-lg shadow-md transition-transform transform hover:scale-105 disabled-control" disabled>
+                + Bebida
+            </button>
+            <button data-type="miccion" class="log-button bg-green-500 hover:bg-green-600 text-white font-bold py-3 px-4 rounded-lg shadow-md transition-transform transform hover:scale-105 disabled-control" disabled>
+                + Micción
+            </button>
+            <button data-type="fuga" class="log-button bg-orange-500 hover:bg-orange-600 text-white font-bold py-3 px-4 rounded-lg shadow-md transition-transform transform hover:scale-105 disabled-control" disabled>
+                + Fuga
+            </button>
+        </footer>
+
+        <!-- Modal for adding entries -->
+        <div id="log-modal" class="modal-backdrop fixed inset-0 flex items-center justify-center hidden z-50">
+           <!-- El contenido del modal se genera dinámicamente con JavaScript -->
+        </div>
+        
+        <!-- Modal for QR Code -->
+        <div id="qr-modal" class="modal-backdrop fixed inset-0 flex items-center justify-center hidden z-50">
+            <div class="modal bg-white rounded-lg shadow-xl w-11/12 max-w-xs p-6 scale-out text-center">
+                <h2 class="text-xl font-bold mb-4">Compartir Diario</h2>
+                <p class="text-sm text-gray-600 mb-4">Escanee este código QR para ver los datos de solo lectura para la fecha seleccionada.</p>
+                <div id="qr-code-container" class="flex justify-center"></div>
+                <button id="close-qr-modal" class="mt-6 w-full bg-indigo-600 text-white font-bold py-2 px-4 rounded-lg hover:bg-indigo-700">Cerrar</button>
+            </div>
+        </div>
+        <!-- Modal for App QR Code -->
+        <div id="app-qr-modal" class="modal-backdrop fixed inset-0 flex items-center justify-center hidden z-50">
+            <div class="modal bg-white rounded-lg shadow-xl w-11/12 max-w-xs p-6 scale-out text-center">
+                <h2 class="text-xl font-bold mb-4">Diario Miccional App</h2>
+                <p class="text-sm text-gray-600 mb-4">Escanee este código para abrir la aplicación en otro dispositivo.</p>
+                <div id="app-qr-code-container" class="flex justify-center"></div>
+                <button id="close-app-qr-modal" class="mt-6 w-full bg-indigo-600 text-white font-bold py-2 px-4 rounded-lg hover:bg-indigo-700">Cerrar</button>
+            </div>
+        </div>
+
+    </div>
+    
+    <footer class="text-center text-xs text-gray-500 p-4 border-t max-w-lg mx-auto">
+        <p>Aplicación personalizada para <strong id="credit-name">[Escribe tu nombre arriba]</strong>.</p>
+        <p>Una herramienta para el cuidado de tu salud.</p>
+    </footer>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, onAuthStateChanged, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, collection, addDoc, query, where, onSnapshot, Timestamp, doc, getDoc, setDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // --- CONFIG & GLOBAL VARS ---
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : {};
+        const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+
+        let userId = null;
+        let unsubscribeEntries = null;
+        let currentDate = new Date();
+        let dailySettings = { wakeTime: '07:00', sleepTime: '23:00' };
+        let userProfile = { name: '' };
+        let analysisChartInstance = null;
+        let currentEntries = []; 
+
+        // --- DOM ELEMENTS ---
+        const datePicker = document.getElementById('current-date');
+        const wakeTimeInput = document.getElementById('wake-time');
+        const sleepTimeInput = document.getElementById('sleep-time');
+        const userNameInput = document.getElementById('user-name-input');
+        const mainTitle = document.getElementById('main-title');
+        const creditName = document.getElementById('credit-name');
+
+        // --- INITIALIZATION ---
+        window.onload = () => {
+          setUIEnabled(false); // Disable UI until connection is ready
+          if (!checkViewerMode()) {
+            performInitialSignIn();
+          }
+        };
+
+        // --- UI STATE & NOTIFICATIONS ---
+        function setUIEnabled(isEnabled) {
+            document.querySelectorAll('.disabled-control').forEach(el => {
+                el.disabled = !isEnabled;
+                if (isEnabled) {
+                    el.classList.remove('opacity-50', 'cursor-not-allowed');
+                } else {
+                    el.classList.add('opacity-50', 'cursor-not-allowed');
+                }
+            });
+        }
+        
+        function showToast(message, isError = false) {
+            const toast = document.createElement('div');
+            toast.textContent = message;
+            const bgColor = isError ? 'bg-red-600' : 'bg-green-600';
+            toast.className = `fixed bottom-20 right-5 p-4 rounded-lg shadow-lg text-white z-50 transition-all duration-300 transform translate-y-10 opacity-0 ${bgColor}`;
+            document.body.appendChild(toast);
+            
+            setTimeout(() => {
+                toast.classList.remove('opacity-0', 'translate-y-10');
+            }, 10); // Fade in and slide up
+            
+            const timeoutDuration = isError ? 4000 : 3000;
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-10');
+                toast.addEventListener('transitionend', () => toast.remove());
+            }, timeoutDuration);
+        }
+
+        // --- VIEWER MODE LOGIC ---
+        async function checkViewerMode() {
+            const urlParams = new URLSearchParams(window.location.search);
+            const shareId = urlParams.get('shareId');
+            if (!shareId) return false;
+            
+            document.getElementById('viewer-mode-banner').style.display = 'block';
+            document.getElementById('date-controls').style.display = 'none';
+            document.getElementById('footer-controls').style.display = 'none';
+            document.getElementById('settings-controls').style.display = 'none';
+            document.querySelector('nav').style.display = 'none';
+            userNameInput.style.display = 'none';
+
+            try {
+                const docRef = doc(db, `/artifacts/${appId}/public/data/shared_diaries`, shareId);
+                const docSnap = await getDoc(docRef);
+                if (docSnap.exists()) {
+                    const sharedData = docSnap.data();
+                    const sharedDate = new Date(sharedData.date);
+                    const userTimezoneOffset = sharedDate.getTimezoneOffset() * 60000;
+                    currentDate = new Date(sharedDate.getTime() + userTimezoneOffset);
+                    
+                    const titleName = sharedData.userName ? `Diario de ${sharedData.userName}` : 'Diario Miccional';
+                    creditName.textContent = sharedData.userName || 'un usuario';
+                    const titleDate = `(${currentDate.toLocaleDateString()})`;
+                    mainTitle.innerHTML = `${titleName} <br><span class="text-lg font-normal">${titleDate}</span>`;
+
+                    const entriesWithTimestamps = sharedData.entries.map(e => ({
+                        ...e,
+                        timestamp: new Timestamp(e.timestamp.seconds, e.timestamp.nanoseconds)
+                    }));
+                    
+                    renderEntries(entriesWithTimestamps);
+                    calculateAndRenderAnalysis(entriesWithTimestamps, sharedData.settings);
+                } else {
+                     document.getElementById('log-list').innerHTML = `<p class="text-center text-red-500 p-4">No se pudo encontrar el diario compartido.</p>`;
+                }
+            } catch (error) {
+                console.error("Error getting shared document:", error);
+                 document.getElementById('log-list').innerHTML = `<p class="text-center text-red-500 p-4">Error al cargar el diario compartido.</p>`;
+            } finally {
+                 document.getElementById('loading').style.display = 'none';
+            }
+            return true;
+        }
+
+
+        // --- AUTH & PROFILE LOGIC ---
+        async function performInitialSignIn() {
+             onAuthStateChanged(auth, user => {
+                if (user) {
+                    if (!userId) { // Prevents re-triggering on token refresh
+                        userId = user.uid;
+                        fetchUserProfile();
+                        updateDate(new Date());
+                        setUIEnabled(true);
+                        console.log("Firebase Ready. UI Enabled.");
+                    }
+                } else {
+                    // This case handles sign-out, not relevant here
+                }
+            });
+            try {
+                if (auth.currentUser) return; // Already signed in
+                if (initialAuthToken) {
+                    await signInWithCustomToken(auth, initialAuthToken);
+                } else {
+                    await signInAnonymously(auth);
+                }
+            } catch (error) {
+                console.error("Sign-in process failed:", error);
+                document.getElementById('loading').textContent = "Error de conexión. Por favor, refresca la página.";
+            }
+        }
+        
+        async function fetchUserProfile() {
+            if (!userId) return;
+            const profileDocRef = doc(db, `/artifacts/${appId}/users/${userId}/profile/data`);
+            const docSnap = await getDoc(profileDocRef);
+            userProfile = docSnap.exists() ? docSnap.data() : { name: '' };
+            renderUserProfile();
+        }
+
+        async function saveUserProfile() {
+            if (!userId) return;
+            const profileDocRef = doc(db, `/artifacts/${appId}/users/${userId}/profile/data`);
+            await setDoc(profileDocRef, userProfile, { merge: true });
+        }
+        
+        function renderUserProfile() {
+            userNameInput.value = userProfile.name || '';
+            mainTitle.textContent = userProfile.name ? `Diario de ${userProfile.name}` : 'Diario Miccional';
+            creditName.textContent = userProfile.name || '[Escribe tu nombre arriba]';
+        }
+
+        userNameInput.addEventListener('change', () => {
+            userProfile.name = userNameInput.value;
+            saveUserProfile();
+            renderUserProfile();
+        });
+
+        // --- DATE & TIME LOGIC ---
+        function updateDate(date) {
+            currentDate = date;
+            datePicker.value = date.toISOString().split('T')[0];
+            fetchDailyData();
+        }
+        
+        wakeTimeInput.addEventListener('change', () => { dailySettings.wakeTime = wakeTimeInput.value; saveDailySettings(); });
+        sleepTimeInput.addEventListener('change', () => { dailySettings.sleepTime = sleepTimeInput.value; saveDailySettings(); });
+
+        ['prev-day', 'next-day'].forEach(id => {
+            document.getElementById(id).addEventListener('click', () => {
+                const modifier = id === 'prev-day' ? -1 : 1;
+                const newDate = new Date(currentDate);
+                newDate.setDate(newDate.getDate() + modifier);
+                updateDate(newDate);
+            });
+        });
+        datePicker.addEventListener('change', e => {
+            const selectedDate = new Date(e.target.value);
+            const userTimezoneOffset = selectedDate.getTimezoneOffset() * 60000;
+            updateDate(new Date(selectedDate.getTime() + userTimezoneOffset));
+        });
+
+        // --- FIRESTORE LOGIC ---
+        function getDateId(date) { return date.toISOString().split('T')[0]; }
+        async function saveDailySettings() {
+            if (!userId) return;
+            const settingsDocRef = doc(db, `/artifacts/${appId}/users/${userId}/daily_settings`, getDateId(currentDate));
+            await setDoc(settingsDocRef, dailySettings, { merge: true });
+        }
+
+        function fetchDailyData() {
+            if (!userId) return;
+            const settingsDocRef = doc(db, `/artifacts/${appId}/users/${userId}/daily_settings`, getDateId(currentDate));
+            getDoc(settingsDocRef).then(docSnap => {
+                dailySettings = docSnap.exists() ? docSnap.data() : { wakeTime: '07:00', sleepTime: '23:00' };
+                wakeTimeInput.value = dailySettings.wakeTime;
+                sleepTimeInput.value = dailySettings.sleepTime;
+            });
+            
+            const logList = document.getElementById('log-list');
+            const loadingDiv = document.getElementById('loading');
+            loadingDiv.style.display = 'block';
+            document.getElementById('empty-state').style.display = 'none';
+            Array.from(logList.children).forEach(child => { if (child.id !== 'loading' && child.id !== 'empty-state') logList.removeChild(child); });
+
+            if (unsubscribeEntries) unsubscribeEntries();
+
+            const entriesCol = collection(db, `/artifacts/${appId}/users/${userId}/entries`);
+            const startOfDay = new Date(currentDate); startOfDay.setHours(0, 0, 0, 0);
+            const endOfDay = new Date(currentDate); endOfDay.setHours(23, 59, 59, 999);
+            const q = query(entriesCol, where('timestamp', '>=', Timestamp.fromDate(startOfDay)), where('timestamp', '<=', Timestamp.fromDate(endOfDay)));
+
+            unsubscribeEntries = onSnapshot(q, querySnapshot => {
+                const entries = [];
+                querySnapshot.forEach(doc => entries.push({ id: doc.id, ...doc.data() }));
+                entries.sort((a, b) => a.timestamp.toMillis() - b.timestamp.toMillis());
+                currentEntries = entries; 
+                renderEntries(entries);
+                calculateAndRenderAnalysis(entries, dailySettings);
+            }, error => console.error("Error fetching entries:", error));
+        }
+
+        // --- RENDER LOGIC ---
+        function renderEntries(entries) {
+            const logList = document.getElementById('log-list');
+            const emptyState = document.getElementById('empty-state');
+            document.getElementById('loading').style.display = 'none';
+            Array.from(logList.children).forEach(child => { if(child.id !== 'loading' && child.id !== 'empty-state') logList.removeChild(child); });
+            if (entries.length === 0) {
+                emptyState.style.display = 'block';
+            } else {
+                emptyState.style.display = 'none';
+                entries.forEach(entry => logList.appendChild(createEntryElement(entry)));
+            }
+        }
+        function createEntryElement(entry) {
+            const div = document.createElement('div');
+            div.className = 'bg-white p-4 rounded-lg shadow border-l-4';
+            const time = entry.timestamp.toDate().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
+            
+            let details = '';
+            let borderColorClass = 'border-gray-400';
+            const emojis = { bebida: '💧', miccion: '🚽', fuga: '⚠️' };
+
+            switch(entry.type) {
+                case 'bebida':
+                    borderColorClass = 'border-blue-500';
+                    details = `<p><strong>Bebida:</strong> ${entry.data.tipo || 'N/A'}</p><p><strong>Cantidad:</strong> ${entry.data.cantidad || '?'} ml</p>`;
+                    break;
+                case 'miccion':
+                    borderColorClass = 'border-green-500';
+                    details = `<p><strong>Volumen:</strong> ${entry.data.volumen || '?'} ml</p><p><strong>Urgencia:</strong> ${entry.data.urgencia || '?'}/4</p>`;
+                    break;
+                case 'fuga':
+                    borderColorClass = 'border-orange-500';
+                    details = `<p><strong>Tipo:</strong> ${entry.data.tipo || 'N/A'}</p>${entry.data.muda ? '<p><strong>Hubo muda</strong></p>' : ''}`;
+                    break;
+            }
+            if(entry.data.notas) {
+                details += `<p class="text-sm text-gray-600 mt-1"><em>Nota: ${entry.data.notas}</em></p>`;
+            }
+            
+            div.classList.add(borderColorClass);
+            div.innerHTML = `
+                <div class="flex justify-between items-start">
+                    <div>
+                        <p class="font-bold text-lg">${emojis[entry.type]} ${entry.type.charAt(0).toUpperCase() + entry.type.slice(1)}</p>
+                        <div class="text-gray-800 text-sm mt-1">${details}</div>
+                    </div>
+                    <p class="text-sm font-medium text-gray-600">${time}</p>
+                </div>
+            `;
+            return div;
+        }
+
+        // --- ANALYSIS LOGIC ---
+        function calculateAndRenderAnalysis(entries, settings) {
+            const contentDiv = document.getElementById('analisis-content');
+            const emptyDiv = document.getElementById('analisis-empty');
+            const alertsDiv = document.getElementById('analysis-alerts');
+            alertsDiv.innerHTML = '';
+
+            const micciones = entries.filter(e => e.type === 'miccion' && e.data.volumen);
+            renderAnalysisChart(micciones);
+
+            if (entries.length === 0) {
+                contentDiv.innerHTML = '';
+                if(emptyDiv) emptyDiv.style.display = 'block'; return;
+            }
+            if(emptyDiv) emptyDiv.style.display = 'none';
+
+            const wakeDate = new Date(`${getDateId(currentDate)}T${settings.wakeTime}`);
+            const sleepDate = new Date(`${getDateId(currentDate)}T${settings.sleepTime}`);
+            const fugas = entries.filter(e => e.type === 'fuga');
+            const bebidas = entries.filter(e => e.type === 'bebida' && e.data.cantidad);
+            const isNocturnal = (entry) => {
+                const entryDate = entry.timestamp.toDate();
+                if (sleepDate < wakeDate) { return entryDate >= sleepDate || entryDate < wakeDate; }
+                return entryDate >= sleepDate && entryDate < wakeDate;
+            };
+            const diurnas = micciones.filter(m => !isNocturnal(m));
+            const nocturnas = micciones.filter(m => isNocturnal(m));
+            
+            const analysis = {
+                FMD: diurnas.length,
+                FMN: nocturnas.length,
+                'FM/24h': micciones.length,
+                VMmaxD: Math.max(0, ...diurnas.map(m => Number(m.data.volumen))),
+                VMmaxN: Math.max(0, ...nocturnas.map(m => Number(m.data.volumen))),
+                VMmed: micciones.length > 0 ? micciones.reduce((sum, m) => sum + Number(m.data.volumen), 0) / micciones.length : 0,
+                UrgenciaEpisodios: micciones.filter(m => Number(m.data.urgencia) > 0).length,
+                UrgenciaGradoMax: Math.max(0, ...micciones.map(m => Number(m.data.urgencia))),
+                IUU: fugas.filter(f => f.data.tipo === 'Urgencia').length,
+                IUE: fugas.filter(f => f.data.tipo === 'Esfuerzo').length,
+                Mudas: fugas.filter(f => f.data.muda).length,
+                Ingesta24h: bebidas.reduce((sum, b) => sum + Number(b.data.cantidad), 0),
+                Diuresis24h: micciones.reduce((sum, m) => sum + Number(m.data.volumen), 0),
+                DiuresisNocturna: nocturnas.reduce((sum, m) => sum + Number(m.data.volumen), 0),
+            };
+
+            if (analysis.Diuresis24h > 2800) {
+                alertsDiv.innerHTML = `<div class="bg-red-100 border-l-4 border-red-500 text-red-700 p-4 rounded-lg shadow" role="alert"><div class="flex"><div class="py-1"><svg class="fill-current h-6 w-6 text-red-500 mr-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><path d="M2.93 17.07A10 10 0 1 1 17.07 2.93 10 10 0 0 1 2.93 17.07zM9 5v6h2V5H9zm0 8v2h2v-2H9z"/></svg></div><div><p class="font-bold">Alarma: Posible Poliuria Detectada</p><p class="text-sm">El volumen de orina en 24 horas (${analysis.Diuresis24h} ml) es superior al umbral de 2800 ml.</p></div></div></div>`;
+            }
+
+            contentDiv.innerHTML = `
+                ${renderAnalysisSection('Frecuencia Miccional', [ { label: 'Episodios/día (Diurna)', value: analysis.FMD }, { label: 'Episodios/noche (Nocturna)', value: analysis.FMN }, { label: 'Total 24h', value: analysis['FM/24h'] }, ])}
+                ${renderAnalysisSection('Volumen Miccional', [ { label: 'Vol. Máx. Diurno (ml)', value: analysis.VMmaxD }, { label: 'Vol. Máx. Nocturno (ml)', value: analysis.VMmaxN }, { label: 'Vol. Medio (ml)', value: Math.round(analysis.VMmed) }, ])}
+                ${renderAnalysisSection('Urgencia', [ { label: 'Nº Episodios/día', value: analysis.UrgenciaEpisodios }, { label: 'Grado Máximo', value: analysis.UrgenciaGradoMax }, ])}
+                ${renderAnalysisSection('Incontinencia', [ { label: 'Episodios Urgencia (IUU)', value: analysis.IUU }, { label: 'Episodios Esfuerzo (IUE)', value: analysis.IUE }, { label: 'Nº de Mudas', value: analysis.Mudas }, ])}
+                ${renderAnalysisSection('Balance Hídrico', [ { label: 'Ingesta 24h (ml)', value: analysis.Ingesta24h }, { label: 'Diuresis 24h (ml)', value: analysis.Diuresis24h }, { label: 'Diuresis Nocturna (ml)', value: analysis.DiuresisNocturna }, ])}
+            `;
+        }
+        function renderAnalysisChart(micciones) {
+            const ctx = document.getElementById('analysisChart').getContext('2d');
+            if (analysisChartInstance) {
+                analysisChartInstance.destroy();
+            }
+            if (micciones.length === 0) return;
+
+            const labels = micciones.map(m => m.timestamp.toDate().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' }));
+            const volumenData = micciones.map(m => m.data.volumen);
+            const urgenciaData = micciones.map(m => m.data.urgencia);
+
+            analysisChartInstance = new Chart(ctx, {
+                type: 'bar', data: { labels: labels, datasets: [ { label: 'Volumen (ml)', data: volumenData, backgroundColor: 'rgba(59, 130, 246, 0.5)', borderColor: 'rgba(59, 130, 246, 1)', borderWidth: 1, yAxisID: 'y_volumen', }, { label: 'Urgencia (0-4)', data: urgenciaData, type: 'line', borderColor: 'rgba(239, 68, 68, 1)', backgroundColor: 'rgba(239, 68, 68, 0.5)', tension: 0.1, yAxisID: 'y_urgencia', } ] },
+                options: { responsive: true, interaction: { mode: 'index', intersect: false, }, scales: { y_volumen: { type: 'linear', display: true, position: 'left', title: { display: true, text: 'Volumen (ml)' } }, y_urgencia: { type: 'linear', display: true, position: 'right', min: 0, max: 4, ticks: { stepSize: 1 }, grid: { drawOnChartArea: false, }, title: { display: true, text: 'Nivel de Urgencia' } } } }
+            });
+        }
+        function renderAnalysisSection(title, items, footerHtml = '') {
+            let itemsHtml = items.map(item => `<div class="flex justify-between items-center py-2 border-b last:border-b-0"><span class="text-gray-600">${item.label}</span><span class="font-bold text-lg">${item.value}</span></div>`).join('');
+            return `<div class="bg-white p-4 rounded-lg shadow"><h3 class="font-bold text-indigo-700 border-b pb-2 mb-2">${title}</h3>${itemsHtml}${footerHtml}</div>`;
+        }
+
+        // --- TAB/VIEW LOGIC ---
+        const tabs = document.querySelectorAll('.tab-btn');
+        const views = document.querySelectorAll('.view');
+        tabs.forEach(tab => {
+            tab.addEventListener('click', () => {
+                tabs.forEach(t => { t.classList.remove('active', 'text-white'); t.classList.add('text-indigo-200'); });
+                views.forEach(v => v.classList.add('hidden'));
+                
+                tab.classList.add('active', 'text-white');
+                tab.classList.remove('text-indigo-200');
+                document.getElementById(tab.dataset.tab).classList.remove('hidden');
+                
+                document.querySelector('footer#footer-controls').style.display = (tab.dataset.tab === 'diario-view') ? 'grid' : 'none';
+            });
+        });
+        
+        // --- MODAL & FORM LOGIC ---
+        const logModalContainer = document.getElementById('log-modal');
+        
+        function getModalHtml(type) {
+            const titles = { bebida: 'Añadir Bebida', miccion: 'Añadir Micción', fuga: 'Añadir Fuga / Escape' };
+            const timeNow = new Date().toTimeString().slice(0, 5);
+            
+            return `
+            <div id="modal-content" class="modal bg-white rounded-lg shadow-xl w-11/12 max-w-md p-6 scale-out">
+                <h2 id="modal-title" class="text-2xl font-bold mb-4">${titles[type]}</h2>
+                <form id="log-form">
+                    <input type="hidden" id="entry-type" value="${type}">
+                    <div class="mb-4">
+                        <label for="entry-time" class="block text-sm font-medium text-gray-700">Hora</label>
+                        <input type="time" id="entry-time" value="${timeNow}" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm">
+                    </div>
+
+                    ${type === 'bebida' ? `
+                    <div id="bebida-fields" class="space-y-4">
+                        <div>
+                            <label for="bebida-tipo" class="block text-sm font-medium text-gray-700">Tipo de Bebida</label>
+                            <select id="bebida-tipo" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm"><option>Agua</option><option>Café</option><option>Té</option><option>Zumo</option><option>Refresco</option><option>Leche</option><option>Sopa</option><option value="otro">Otro...</option></select>
+                        </div>
+                        <div id="bebida-tipo-otro-container" class="hidden">
+                            <label for="bebida-tipo-otro" class="block text-sm font-medium text-gray-700">Especificar otro tipo</label>
+                            <input type="text" id="bebida-tipo-otro" placeholder="Ej: Yogur líquido" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm">
+                        </div>
+                        <div>
+                            <label for="bebida-cantidad" class="block text-sm font-medium text-gray-700">Cantidad (ml)</label>
+                            <input type="number" id="bebida-cantidad" placeholder="Ej: 250" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm">
+                        </div>
+                    </div>` : ''}
+                    
+                    ${type === 'miccion' ? `
+                    <div id="miccion-fields" class="space-y-4">
+                         <div>
+                            <label for="miccion-volumen" class="block text-sm font-medium text-gray-700">Volumen Orinado (ml)</label>
+                            <input type="number" id="miccion-volumen" placeholder="Ej: 300" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm">
+                        </div>
+                        <div>
+                           <label class="block text-sm font-medium text-gray-700">Nivel de Urgencia (0-4)</label>
+                            <div class="grid grid-cols-5 gap-1 mt-1 text-center text-xs">
+                                <button type="button" data-value="0" class="urgencia-btn border p-2 rounded-md hover:bg-gray-100">0<span class="block">No</span></button>
+                                <button type="button" data-value="1" class="urgencia-btn border p-2 rounded-md hover:bg-gray-100">1<span class="block">Leve</span></button>
+                                <button type="button" data-value="2" class="urgencia-btn border p-2 rounded-md hover:bg-gray-100">2<span class="block">Mod.</span></button>
+                                <button type="button" data-value="3" class="urgencia-btn border p-2 rounded-md hover:bg-gray-100">3<span class="block">Sev.</span></button>
+                                <button type="button" data-value="4" class="urgencia-btn border p-2 rounded-md hover:bg-gray-100">4<span class="block">Incont.</span></button>
+                            </div>
+                            <input type="hidden" id="miccion-urgencia">
+                        </div>
+                    </div>` : ''}
+
+                    ${type === 'fuga' ? `
+                    <div id="fuga-fields" class="space-y-4">
+                        <div>
+                           <label class="block text-sm font-medium text-gray-700">Tipo de Escape</label>
+                            <div class="grid grid-cols-2 gap-2 mt-1">
+                                <button type="button" data-value="Urgencia" class="fuga-tipo-btn border p-2 rounded-md hover:bg-gray-100">Por Urgencia</button>
+                                <button type="button" data-value="Esfuerzo" class="fuga-tipo-btn border p-2 rounded-md hover:bg-gray-100">Por Esfuerzo</button>
+                            </div>
+                            <input type="hidden" id="fuga-tipo">
+                        </div>
+                         <div class="flex items-center">
+                            <input id="fuga-muda" type="checkbox" class="h-4 w-4 text-indigo-600 border-gray-300 rounded">
+                            <label for="fuga-muda" class="ml-2 block text-sm text-gray-900">Hubo cambio de ropa/compresa (Muda)</label>
+                        </div>
+                        <div>
+                            <label for="fuga-actividad" class="block text-sm font-medium text-gray-700">Actividad al momento (opcional)</label>
+                            <input type="text" id="fuga-actividad" placeholder="Ej: Toser, Reír, Ejercicio" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm">
+                        </div>
+                    </div>` : ''}
+
+                    <div class="mt-4">
+                        <label for="entry-notas" class="block text-sm font-medium text-gray-700">Notas Adicionales</label>
+                        <textarea id="entry-notas" rows="2" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm"></textarea>
+                    </div>
+
+                    <div class="mt-6 flex justify-end space-x-3">
+                        <button type="button" id="cancel-button" class="bg-gray-200 text-gray-700 font-bold py-2 px-4 rounded-lg hover:bg-gray-300">Cancelar</button>
+                        <button type="submit" class="bg-indigo-600 text-white font-bold py-2 px-4 rounded-lg hover:bg-indigo-700">Guardar</button>
+                    </div>
+                </form>
+            </div>`;
+        }
+        
+        function openLogModal(type) {
+            logModalContainer.innerHTML = getModalHtml(type);
+            logModalContainer.classList.remove('hidden');
+            
+            const modalContent = document.getElementById('modal-content');
+            setTimeout(() => modalContent.classList.replace('scale-out', 'scale-in'), 10);
+            
+            document.getElementById('cancel-button').addEventListener('click', closeLogModal);
+            logModalContainer.addEventListener('click', (e) => e.target === logModalContainer && closeLogModal());
+            document.getElementById('log-form').addEventListener('submit', handleFormSubmit);
+
+            if(type === 'bebida') {
+                document.getElementById('bebida-tipo').addEventListener('change', (e) => {
+                   document.getElementById('bebida-tipo-otro-container').classList.toggle('hidden', e.target.value !== 'otro');
+                });
+            }
+            if(type === 'miccion') setupChoiceButtons('.urgencia-btn', 'miccion-urgencia');
+            if(type === 'fuga') setupChoiceButtons('.fuga-tipo-btn', 'fuga-tipo');
+        }
+
+        function closeLogModal() {
+            const modalContent = document.getElementById('modal-content');
+            if (modalContent) {
+                modalContent.classList.replace('scale-in', 'scale-out');
+                setTimeout(() => {
+                    logModalContainer.classList.add('hidden');
+                    logModalContainer.innerHTML = '';
+                }, 300);
+            }
+        }
+        
+        function setupChoiceButtons(className, hiddenInputId) {
+             document.querySelectorAll(className).forEach(button => {
+                button.addEventListener('click', () => {
+                    document.querySelectorAll(className).forEach(btn => btn.classList.remove('bg-indigo-200', 'font-bold'));
+                    button.classList.add('bg-indigo-200', 'font-bold');
+                    document.getElementById(hiddenInputId).value = button.dataset.value;
+                });
+            });
+        }
+        
+        async function handleFormSubmit(e) {
+            e.preventDefault();
+            if (!userId) {
+                showToast("Error: No se ha podido identificar al usuario.", true);
+                return;
+            };
+
+            const type = document.getElementById('entry-type').value;
+            const timeParts = document.getElementById('entry-time').value.split(':');
+            const entryDate = new Date(currentDate);
+            entryDate.setHours(timeParts[0], timeParts[1], 0, 0);
+
+            const entryData = { type, timestamp: Timestamp.fromDate(entryDate), data: { notas: document.getElementById('entry-notas').value || '' } };
+
+            // --- VALIDATION LOGIC ---
+            switch(type) {
+                case 'bebida':
+                    const bebidaTipoEl = document.getElementById('bebida-tipo');
+                    const cantidadEl = document.getElementById('bebida-cantidad');
+                    let bebidaTipo = bebidaTipoEl.value;
+                    if (bebidaTipo === 'otro') {
+                        bebidaTipo = document.getElementById('bebida-tipo-otro').value;
+                        if (!bebidaTipo) { showToast("Por favor, especifica el tipo de bebida.", true); return; }
+                    }
+                    if (!cantidadEl.value || isNaN(cantidadEl.value) || Number(cantidadEl.value) <= 0) {
+                        showToast("Por favor, introduce una cantidad válida en ml.", true); return;
+                    }
+                    entryData.data.tipo = bebidaTipo;
+                    entryData.data.cantidad = cantidadEl.value;
+                    break;
+                case 'miccion':
+                    const volumenEl = document.getElementById('miccion-volumen');
+                    const urgenciaEl = document.getElementById('miccion-urgencia');
+                    if (!volumenEl.value || isNaN(volumenEl.value) || Number(volumenEl.value) < 0) {
+                        showToast("Por favor, introduce un volumen válido en ml.", true); return;
+                    }
+                     if (urgenciaEl.value === '') {
+                        showToast("Por favor, selecciona un nivel de urgencia.", true); return;
+                    }
+                    entryData.data.volumen = volumenEl.value;
+                    entryData.data.urgencia = urgenciaEl.value;
+                    break;
+                case 'fuga':
+                    const fugaTipoEl = document.getElementById('fuga-tipo');
+                    if (fugaTipoEl.value === '') {
+                        showToast("Por favor, selecciona el tipo de escape.", true); return;
+                    }
+                    entryData.data.tipo = fugaTipoEl.value;
+                    entryData.data.muda = document.getElementById('fuga-muda').checked;
+                    entryData.data.actividad = document.getElementById('fuga-actividad').value;
+                    break;
+            }
+            
+            try {
+                await addDoc(collection(db, `/artifacts/${appId}/users/${userId}/entries`), entryData);
+                showToast("Registro guardado con éxito.");
+                closeLogModal();
+            } catch (error) {
+                console.error("Error saving entry:", error);
+                showToast("Error al guardar el registro.", true);
+            }
+        }
+
+        document.querySelectorAll('.log-button').forEach(b => b.addEventListener('click', () => openLogModal(b.dataset.type)));
+
+        // --- SHARE QR Modal Logic ---
+        const qrModal = document.getElementById('qr-modal');
+        const qrModalContent = qrModal.querySelector('.modal');
+        document.getElementById('share-button').addEventListener('click', async () => {
+            if (currentEntries.length === 0) { 
+                showToast("No hay datos para compartir en este día.", true);
+                return; 
+            }
+            try {
+                const docRef = await addDoc(collection(db, `/artifacts/${appId}/public/data/shared_diaries`), { entries: currentEntries, settings: dailySettings, date: getDateId(currentDate), userName: userProfile.name || '' });
+                const shareUrl = `${window.location.origin}${window.location.pathname}?shareId=${docRef.id}`;
+                document.getElementById('qr-code-container').innerHTML = '';
+                new QRious({ element: document.getElementById('qr-code-container'), value: shareUrl, size: 200, padding: 10 });
+                qrModal.classList.remove('hidden');
+                setTimeout(() => qrModalContent.classList.replace('scale-out', 'scale-in'), 10);
+            } catch (error) {
+                console.error("Error creating share link:", error);
+                showToast("No se pudo crear el enlace para compartir.", true);
+            }
+        });
+        function closeQrModal() {
+            qrModalContent.classList.replace('scale-in', 'scale-out');
+            setTimeout(() => qrModal.classList.add('hidden'), 300);
+        }
+        document.getElementById('close-qr-modal').addEventListener('click', closeQrModal);
+        qrModal.addEventListener('click', (e) => e.target === qrModal && closeQrModal());
+
+        // --- APP QR Modal Logic ---
+        const appQrModal = document.getElementById('app-qr-modal');
+        const appQrModalContent = appQrModal.querySelector('.modal');
+        document.getElementById('show-app-qr').addEventListener('click', () => {
+            const appUrl = window.location.origin + window.location.pathname;
+            document.getElementById('app-qr-code-container').innerHTML = '';
+            new QRious({ element: document.getElementById('app-qr-code-container'), value: appUrl, size: 200, padding: 10 });
+            appQrModal.classList.remove('hidden');
+            setTimeout(() => appQrModalContent.classList.replace('scale-out', 'scale-in'), 10);
+        });
+        function closeAppQrModal() {
+            appQrModalContent.classList.replace('scale-in', 'scale-out');
+            setTimeout(() => appQrModal.classList.add('hidden'), 300);
+        }
+        document.getElementById('close-app-qr-modal').addEventListener('click', closeAppQrModal);
+        appQrModal.addEventListener('click', (e) => e.target === appQrModal && closeAppQrModal());
+
+        // --- Print/PDF Logic ---
+        document.getElementById('print-button').addEventListener('click', () => {
+            const printContents = document.getElementById('analisis-view').cloneNode(true);
+            const printArea = document.createElement('div');
+            printArea.id = 'print-area';
+            
+            const header = document.createElement('div');
+            header.className = 'print-header';
+            header.textContent = `Análisis del Diario Miccional - ${userProfile.name || 'Usuario'} - ${currentDate.toLocaleDateString()}`;
+            
+            printArea.appendChild(header);
+            
+            // Remove non-essential elements from the clone for a cleaner print
+            printArea.appendChild(printContents.querySelector('#analysis-alerts'));
+            printArea.appendChild(printContents.querySelector('#analisis-content'));
+            printArea.appendChild(printContents.querySelector('#analysisChart'));
+            
+            document.body.appendChild(printArea);
+            window.print();
+            document.body.removeChild(printArea);
+        });
+
+    </script>
+</body>
+</html>
+
